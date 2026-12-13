@@ -1,0 +1,36 @@
+#!/bin/sh
+# Check the complete staged tree, including force-added files.
+set -eu
+rules=$(git show :.gitignore) || exit 1
+entries=$(git -c core.quotePath=true ls-files --stage) || exit 1
+manifest="
+$rules
+"
+reject() {
+    printf 'SVG2ASS: only production source and build configuration can be committed. Rejected: %s\n' "$file" >&2
+    exit 1
+}
+printf '%s\n' "$entries" | while IFS="$(printf '\t')" read -r meta file; do
+    case "$meta" in
+        "100644 "*|"100755 "*) ;;
+        *) reject ;;
+    esac
+    case "$file" in
+        README.md)
+            # Retain the upstream README without adding documentation to source commits.
+            git diff --cached --quiet HEAD -- "$file" || reject
+            continue
+            ;;
+        .gitignore|.gitattributes|.githooks/pre-commit|pyproject.toml|src/console.py|src/main.py) ;;
+        tools/build.ps1|tools/distribute.py|tools/icon.py|tools/setup.nsi|tools/SVG2ASS.spec) ;;
+        src/svg2ass/*/*|*test*|*fixture*|*benchmark*|*diagnostic*|*probe*|*debug*|*sample*|*record*|*/log.py|*_log.py|*report*|*example*|*smoke*|*check_*.py) reject ;;
+        src/svg2ass/*.py) ;;
+        *) reject ;;
+    esac
+    case "$manifest" in
+        *"
+!/$file
+"*) ;;
+        *) reject ;;
+    esac
+done
